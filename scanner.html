@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR Scanner</title>
+<script src="https://unpkg.com/@zxing/library@0.19.1/umd/index.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#0f172a;color:#fff;font-family:system-ui,sans-serif;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px}
+  h2{font-size:18px;font-weight:700;margin-bottom:16px;color:#e2e8f0;text-align:center}
+  #videoWrap{position:relative;width:100%;max-width:420px;border-radius:14px;overflow:hidden;background:#000;margin-bottom:16px}
+  video{width:100%;display:block;border-radius:14px}
+  #overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  #frame{width:200px;height:140px;border:3px solid rgba(16,185,129,.85);border-radius:10px;box-shadow:0 0 0 2000px rgba(0,0,0,.45)}
+  #status{position:absolute;bottom:12px;left:0;right:0;text-align:center;font-size:13px;font-weight:600;text-shadow:0 1px 4px rgba(0,0,0,.9);padding:0 12px}
+  #manualWrap{width:100%;max-width:420px;display:flex;gap:8px;margin-bottom:12px}
+  #manualInput{flex:1;padding:10px 14px;border:2px solid #334155;border-radius:10px;font-size:14px;background:#1e293b;color:#fff;outline:none}
+  #manualInput:focus{border-color:#10b981}
+  #manualBtn{padding:10px 16px;background:#10b981;color:#fff;border:none;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+  #manualBtn:hover{background:#059669}
+  #closeBtn{margin-top:4px;padding:8px 20px;background:#334155;color:#94a3b8;border:none;border-radius:10px;font-size:13px;cursor:pointer}
+  #closeBtn:hover{background:#475569;color:#fff}
+  .success{color:#6ee7b7}
+  .error{color:#fca5a5}
+  .spin{animation:spin 1s linear infinite;display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<h2>📷 Scan QR Code</h2>
+<div id="videoWrap">
+  <video id="video" playsinline muted></video>
+  <div id="overlay"><div id="frame"></div></div>
+  <div id="status"><span class="spin">⟳</span> Starting camera…</div>
+</div>
+<div id="manualWrap">
+  <input id="manualInput" type="text" placeholder="Or type / paste QR code…" autocomplete="off">
+  <button id="manualBtn" onclick="submitManual()">Submit</button>
+</div>
+<button id="closeBtn" onclick="window.close()">Cancel</button>
+
+<script>
+var reader = null;
+
+function setStatus(msg, cls){
+  var el = document.getElementById('status');
+  el.innerHTML = msg;
+  el.className = cls || '';
+}
+
+function sendResult(code){
+  // Send to opener (the GAS app)
+  if(window.opener && !window.opener.closed){
+    window.opener.postMessage({type:'QR_SCAN_RESULT', code: code}, '*');
+  }
+  setStatus('✓ Scanned: ' + code, 'success');
+  setTimeout(function(){ window.close(); }, 800);
+}
+
+function submitManual(){
+  var code = document.getElementById('manualInput').value.trim();
+  if(!code) return;
+  sendResult(code);
+}
+
+document.getElementById('manualInput').addEventListener('keydown', function(e){
+  if(e.key === 'Enter') submitManual();
+});
+
+// Start ZXing scanner
+try {
+  reader = new ZXing.BrowserMultiFormatReader();
+  var p = reader.decodeFromVideoDevice(null, document.getElementById('video'), function(result, err){
+    if(result){
+      try{ if(reader){ reader.reset(); reader=null; } }catch(e){}
+      sendResult(result.getText());
+    } else if(err && !(err instanceof ZXing.NotFoundException)){
+      var msg = err && err.name ? err.name : String(err);
+      setStatus('⚠ ' + msg + ' — use manual entry below', 'error');
+    } else {
+      setStatus('Point camera at QR code…');
+    }
+  });
+  if(p && typeof p.catch === 'function'){
+    p.catch(function(e){
+      var msg = e && e.name ? e.name : String(e);
+      setStatus('⚠ ' + msg + ' — use manual entry below', 'error');
+    });
+  }
+} catch(e){
+  setStatus('⚠ ' + String(e) + ' — use manual entry below', 'error');
+}
+</script>
+</body>
+</html>
